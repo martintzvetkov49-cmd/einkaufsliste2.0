@@ -60,7 +60,7 @@
         }
         .del-btn:hover { opacity: 1; }
 
-        input:focus, select:focus {
+        input:focus, select:focus, textarea:focus {
             outline: none;
             border-color: #15803d !important;
             box-shadow: 0 0 0 3px rgba(21,128,61,0.15);
@@ -82,11 +82,12 @@
             appId: "1:616070619611:web:91fd3bc488294fc48747fe"
         };
 
-        let database, itemsRef, isConfigured = false;
+        let database, itemsRef, recipesRef, isConfigured = false;
         try {
             firebase.initializeApp(firebaseConfig);
             database = firebase.database();
             itemsRef = database.ref('shoppingItems');
+            recipesRef = database.ref('recipes');
             isConfigured = true;
         } catch (error) {
             console.error("Firebase Fehler:", error);
@@ -105,6 +106,7 @@
         const categories = Object.keys(categoryMeta);
 
         let items = [], newItemName = '', selectedCategory = 'Allgemein';
+        let recipes = [], newRecipeName = '', newRecipeIngredients = '';
 
         function initializeFirebaseListener() {
             if (!isConfigured) return;
@@ -113,6 +115,51 @@
                 items = data ? Object.keys(data).map(function(key) { return data[key]; }) : [];
                 render();
             });
+            recipesRef.on('value', function(snapshot) {
+                var data = snapshot.val();
+                recipes = data ? Object.keys(data).map(function(key) { return data[key]; }) : [];
+                render();
+            });
+        }
+
+        function addRecipe() {
+            if (!isConfigured) return;
+            var name = newRecipeName.trim();
+            var ingredients = newRecipeIngredients.split('\n')
+                .map(function(line) { return line.trim().replace(/^-\s*/, ''); })
+                .filter(function(line) { return line; });
+            if (!name || ingredients.length === 0) {
+                alert('Bitte Rezeptname und mindestens eine Zutat eingeben.');
+                return;
+            }
+            var recipe = { id: Date.now(), name: name, ingredients: ingredients };
+            recipesRef.child(recipe.id.toString()).set(recipe);
+            newRecipeName = '';
+            newRecipeIngredients = '';
+            render();
+        }
+
+        function deleteRecipe(id) {
+            if (!isConfigured) return;
+            recipesRef.child(id.toString()).remove();
+        }
+
+        function addRecipeToList(id) {
+            if (!isConfigured) return;
+            var recipe = recipes.find(function(r) { return r.id === id; });
+            if (!recipe) return;
+            var baseTs = Date.now();
+            recipe.ingredients.forEach(function(name, i) {
+                var newItemObj = {
+                    id: baseTs + i,
+                    name: name,
+                    category: guessCategory(name),
+                    checked: false,
+                    addedAt: new Date().toISOString()
+                };
+                itemsRef.child(newItemObj.id.toString()).set(newItemObj);
+            });
+            alert(recipe.ingredients.length + ' Zutaten aus "' + recipe.name + '" zur Liste hinzugefügt!');
         }
 
         function addItem() {
@@ -256,6 +303,25 @@
                 }
             }
 
+            // --- recipes ---
+            var recipesListHtml = '';
+            for (var i = 0; i < recipes.length; i++) {
+                var r = recipes[i];
+                recipesListHtml += '<div class="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-green-50 mb-2">' +
+                    '<button onclick="deleteRecipe(' + r.id + ')" class="del-btn text-red-400 hover:text-red-600 p-1.5 rounded-lg" title="Rezept löschen">' +
+                    '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">' +
+                    '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" ' +
+                    'd="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>' +
+                    '</svg></button>' +
+                    '<div class="flex-1 min-w-0">' +
+                    '<p class="font-semibold text-gray-800">' + escapeHtml(r.name) + '</p>' +
+                    '<p class="text-xs text-gray-400 truncate">' + escapeHtml(r.ingredients.join(', ')) + '</p>' +
+                    '</div>' +
+                    '<button onclick="addRecipeToList(' + r.id + ')" ' +
+                    'class="bg-green-700 hover:bg-green-800 text-white px-3 py-2 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap">Zur Liste</button>' +
+                    '</div>';
+            }
+
             // --- progress bar ---
             var progressHtml = '';
             if (totalCount > 0) {
@@ -311,12 +377,32 @@
 
                 // Items list
                 '<div>' + itemsListHtml + '</div>' +
+
+                // Recipes card
+                '<div class="bg-white rounded-2xl shadow p-4 mt-4">' +
+                '<p class="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">📖 Rezepte</p>' +
+                recipesListHtml +
+                '<input type="text" id="newRecipeName" placeholder="Rezeptname, z.B. Linsencurry" value="' + escapeHtml(newRecipeName) + '" ' +
+                'class="w-full px-4 py-3 border-2 border-gray-100 rounded-xl text-gray-800 placeholder-gray-300 mb-3 mt-2 transition-all">' +
+                '<textarea id="newRecipeIngredients" rows="4" placeholder="Zutaten, eine pro Zeile" ' +
+                'class="w-full px-4 py-3 border-2 border-gray-100 rounded-xl text-gray-800 placeholder-gray-300 mb-3 transition-all">' + escapeHtml(newRecipeIngredients) + '</textarea>' +
+                '<button onclick="addRecipe()" ' +
+                'class="w-full bg-green-700 hover:bg-green-800 active:bg-green-900 text-white py-3 rounded-xl font-semibold transition-colors">Rezept speichern</button>' +
+                '</div>' +
                 '</div>';
 
             var input = document.getElementById('newItemInput');
             if (input) {
                 input.addEventListener('input', function(e) { newItemName = e.target.value; });
                 input.addEventListener('keypress', function(e) { if (e.key === 'Enter') addItem(); });
+            }
+            var recipeNameInput = document.getElementById('newRecipeName');
+            if (recipeNameInput) {
+                recipeNameInput.addEventListener('input', function(e) { newRecipeName = e.target.value; });
+            }
+            var recipeIngredientsInput = document.getElementById('newRecipeIngredients');
+            if (recipeIngredientsInput) {
+                recipeIngredientsInput.addEventListener('input', function(e) { newRecipeIngredients = e.target.value; });
             }
             var select = document.getElementById('categorySelect');
             if (select) {
