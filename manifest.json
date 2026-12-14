@@ -1,6 +1,6 @@
 {
-  "name": "ListaBombastica",
-  "short_name": "ListaBombastica",
+  "name": "Einkaufsliste 2.0",
+  "short_name": "Einkaufsliste 2.0",
   "description": "Deine smarte Einkaufsliste – immer synchron",
   "start_url": "/einkaufsliste2.0/",
   "scope": "/einkaufsliste2.0/",
