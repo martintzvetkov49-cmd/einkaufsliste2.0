@@ -584,10 +584,26 @@
 
       <div class="section-label">Meine Rezepte</div>
       <div id="my-recipes" style="margin:0 16px"></div>
-      <div class="cat-card" style="padding:16px">
-        <input id="recipe-name" type="text" placeholder="Rezeptname, z.B. Linsencurry" style="width:100%;border:1.5px solid var(--card-border);border-radius:14px;padding:12px;font-family:inherit;font-size:14px;color:var(--text-1);background:var(--surface);outline:none;margin-bottom:10px">
-        <textarea id="recipe-ingredients" rows="5" placeholder="Zutaten, eine pro Zeile" style="width:100%;border:1.5px solid var(--card-border);border-radius:14px;padding:12px;font-family:inherit;font-size:14px;color:var(--text-1);background:var(--surface);outline:none;resize:none;line-height:1.6;margin-bottom:10px"></textarea>
-        <button onclick="saveRecipe()" style="width:100%;background:var(--primary);border:none;border-radius:14px;padding:13px;color:#fff;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit">Rezept speichern</button>
+      <div style="margin:0 16px 16px">
+        <button id="new-recipe-btn" onclick="openRecipeForm()" style="width:100%;background:var(--primary);border:none;border-radius:14px;padding:13px;color:#fff;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit">+ Neues Rezept hinzufügen</button>
+      </div>
+      <div id="recipe-form" style="display:none">
+        <div class="add-bar">
+          <input class="add-input" id="recipe-name" placeholder="Name des Rezeptes" type="text" autocomplete="off" style="font-weight:600">
+        </div>
+        <div class="add-bar">
+          <input class="add-input" id="recipe-ingredient" placeholder="Zutat hinzufügen …" type="text" autocomplete="off">
+          <button class="add-btn" onclick="addDraftIngredient()" aria-label="Zutat hinzufügen">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+          </button>
+        </div>
+        <div id="draft-ingredients" style="margin:0 16px"></div>
+        <div style="display:flex;gap:10px;margin:0 16px 16px">
+          <button onclick="closeRecipeForm()" style="flex:1;background:var(--surface);border:1.5px solid var(--card-border);border-radius:14px;padding:13px;color:var(--text-2);font-size:14px;font-weight:600;cursor:pointer;font-family:inherit">Abbrechen</button>
+          <button onclick="saveRecipe()" style="flex:2;background:var(--primary);border:none;border-radius:14px;padding:13px;color:#fff;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit">Rezept speichern</button>
+        </div>
       </div>
     </div><!-- /screen-recipes -->
 
@@ -1533,18 +1549,66 @@
         </div>`).join('');
     }
 
+    /* recipe form: name on top, ingredients one by one with "+" */
+    let draftIngredients = [];
+
+    function openRecipeForm() {
+      draftIngredients = [];
+      document.getElementById('recipe-name').value = '';
+      document.getElementById('recipe-ingredient').value = '';
+      renderDraftIngredients();
+      document.getElementById('new-recipe-btn').style.display = 'none';
+      document.getElementById('recipe-form').style.display = '';
+      document.getElementById('recipe-name').focus();
+    }
+
+    function closeRecipeForm() {
+      document.getElementById('recipe-form').style.display = 'none';
+      document.getElementById('new-recipe-btn').style.display = '';
+    }
+
+    function addDraftIngredient() {
+      const input = document.getElementById('recipe-ingredient');
+      const name = input.value.trim();
+      if (name) {
+        draftIngredients.push(name);
+        renderDraftIngredients();
+      }
+      input.value = '';
+      input.focus();
+    }
+
+    function removeDraftIngredient(i) {
+      draftIngredients.splice(i, 1);
+      renderDraftIngredients();
+    }
+
+    function renderDraftIngredients() {
+      document.getElementById('draft-ingredients').innerHTML = draftIngredients.map((name, i) => `
+        <div class="cat-card" style="margin:0 0 8px;padding:10px 14px;display:flex;align-items:center;gap:10px">
+          <div style="flex:1;font-size:14px;color:var(--text-1)">${esc(name)}</div>
+          <button onclick="removeDraftIngredient(${i})" aria-label="Zutat entfernen" style="background:none;border:none;font-size:18px;color:var(--text-3);cursor:pointer;padding:4px 8px">×</button>
+        </div>`).join('');
+    }
+
     function saveRecipe() {
-      const nameEl = document.getElementById('recipe-name');
-      const ingEl  = document.getElementById('recipe-ingredients');
-      const name = nameEl.value.trim();
-      const ingredients = ingEl.value.split('\n').map(l => l.trim().replace(/^[-•*]\s*/, '')).filter(Boolean);
-      if (!name || !ingredients.length) { showToast('Bitte Name und Zutaten eingeben'); return; }
+      const name = document.getElementById('recipe-name').value.trim();
+      const pending = document.getElementById('recipe-ingredient').value.trim();
+      if (pending) { draftIngredients.push(pending); document.getElementById('recipe-ingredient').value = ''; renderDraftIngredients(); }
+      if (!name) { showToast('Bitte gib dem Rezept einen Namen'); return; }
+      if (!draftIngredients.length) { showToast('Bitte mindestens eine Zutat hinzufügen'); return; }
       if (!fbReady) { showToast('Offline – Rezept nicht gespeichert'); return; }
-      db.ref('recipes').push({ name, ingredients, createdAt: Date.now() });
-      nameEl.value = '';
-      ingEl.value = '';
+      db.ref('recipes').push({ name, ingredients: draftIngredients, createdAt: Date.now() });
+      closeRecipeForm();
       showToast(name + ' gespeichert');
     }
+
+    document.getElementById('recipe-name').addEventListener('keydown', e => {
+      if (e.key === 'Enter') document.getElementById('recipe-ingredient').focus();
+    });
+    document.getElementById('recipe-ingredient').addEventListener('keydown', e => {
+      if (e.key === 'Enter') addDraftIngredient();
+    });
 
     function deleteRecipe(id) {
       const r = recipes.find(x => x.id === id);
