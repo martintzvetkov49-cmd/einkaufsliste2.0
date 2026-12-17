@@ -1,0 +1,19 @@
+{
+  "name": "Einkaufsliste 2.0",
+  "short_name": "Einkaufsliste 2.0",
+  "description": "Deine smarte Einkaufsliste – immer synchron",
+  "start_url": "/einkaufsliste2.0/",
+  "scope": "/einkaufsliste2.0/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f6f5",
+  "theme_color": "#10b981",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
